@@ -1,0 +1,220 @@
+local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
+local VirtualUser = game:GetService("VirtualUser")
+
+local player = Players.LocalPlayer
+local character = player.Character or player.CharacterAdded:Wait()
+local rootPart = character:WaitForChild("HumanoidRootPart")
+
+local visitedPositions = {}
+local isActive = false
+local flySpeed = 15
+local collected = 0
+local startTime = 0
+local antiAfkEnabled = false
+local autoResetEnabled = false
+
+player.CharacterAdded:Connect(function(char)
+	character = char
+	rootPart = char:WaitForChild("HumanoidRootPart")
+	visitedPositions = {}
+end)
+
+local gui = Instance.new("ScreenGui", player:WaitForChild("PlayerGui"))
+gui.Name = "psycho farm"
+gui.ResetOnSpawn = false
+
+local frame = Instance.new("Frame", gui)
+frame.Size = UDim2.new(0, 200, 0, 240)
+frame.Position = UDim2.new(0.5, -96, 0.3, 0)
+frame.BackgroundColor3 = Color3.fromRGB(9, 8, 8)
+frame.BorderSizePixel = 0
+frame.Active = true
+frame.Draggable = true
+Instance.new("UICorner", frame).CornerRadius = UDim.new(0, 12)
+
+local stroke = Instance.new("UIStroke", frame)
+stroke.Color = Color3.fromRGB(97, 8, 8)
+stroke.Thickness = 2
+
+local title = Instance.new("TextLabel", frame)
+title.Size = UDim2.new(1, -12, 0, 28)
+title.Position = UDim2.new(0, 6, 0, 5)
+title.Text = "Psycho farm"
+title.TextColor3 = Color3.fromRGB(97, 8, 8)
+title.BackgroundTransparency = 3
+title.Font = Enum.Font.GothamBold
+title.TextSize = 16
+title.TextXAlignment = Enum.TextXAlignment.Left
+
+local separator = Instance.new("Frame", frame)
+separator.Size = UDim2.new(1, -12, 0, 1)
+separator.Position = UDim2.new(0, 6, 0, 35)
+separator.BackgroundColor3 = Color3.fromRGB(82, 82, 82)
+separator.BorderSizePixel = 0
+
+local function animateButton(btn)
+	btn.MouseEnter:Connect(function()
+		TweenService:Create(btn, TweenInfo.new(0.2), {BackgroundColor3 = Color3.fromRGB(82, 82, 82)}):Play()
+	end)
+	btn.MouseLeave:Connect(function()
+		TweenService:Create(btn, TweenInfo.new(0.2), {BackgroundColor3 = Color3.fromRGB(82, 82, 82)}):Play()
+	end)
+	btn.MouseButton1Click:Connect(function()
+		local size = btn.Size
+		TweenService:Create(btn, TweenInfo.new(0.1), {Size = size - UDim2.new(0,4,0,4)}):Play()
+		task.wait(0.1)
+		TweenService:Create(btn, TweenInfo.new(0.1), {Size = size}):Play()
+	end)
+end
+
+local function makeButton(y, text)
+	local btn = Instance.new("TextButton", frame)
+	btn.Size = UDim2.new(0, 160, 0, 24)
+	btn.Position = UDim2.new(0.5, -80, 0, y)
+	btn.Text = text
+	btn.BackgroundColor3 = Color3.fromRGB(82, 82, 82)
+	btn.TextColor3 = Color3.fromRGB(82, 82, 82)
+	btn.Font = Enum.Font.GothamBold
+	btn.TextSize = 12
+	Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
+	animateButton(btn)
+	return btn
+end
+
+local function makeLabel(y, text)
+	local lbl = Instance.new("TextLabel", frame)
+	lbl.Size = UDim2.new(0, 160, 0, 18)
+	lbl.Position = UDim2.new(0.5, -80, 0, y)
+	lbl.Text = text
+	lbl.BackgroundTransparency = 0
+	lbl.TextColor3 = Color3.fromRGB(97, 8, 8)
+	lbl.Font = Enum.Font.Gotham
+	lbl.TextSize = 12
+	lbl.TextXAlignment = Enum.TextXAlignment.Left
+	return lbl
+end
+
+
+local toggleBtn = makeButton(45, "Auto: OFF")
+local antiAfkBtn = makeButton(80, "AFK: OFF")
+local autoResetBtn = makeButton(115, "AutoReset: OFF")
+local speedBtn = makeButton(150, "Speed: 15")
+
+local counterLabel = makeLabel(185, "Candies: 0")
+local timerLabel = makeLabel(200, "Time: 0s")
+local rateLabel = makeLabel(215, "Rate: 0/h")
+
+local function flyTo(pos, speed)
+	if not rootPart or not rootPart.Parent then return end
+	local distance = (pos - rootPart.Position).Magnitude
+	local duration = distance / speed
+	local tweenInfo = TweenInfo.new(duration, Enum.EasingStyle.Linear)
+	local goal = {CFrame = CFrame.new(pos)}
+	local tween = TweenService:Create(rootPart, tweenInfo, goal)
+	tween:Play()
+	tween.Completed:Wait()
+end
+
+toggleBtn.MouseButton1Click:Connect(function()
+	isActive = not isActive
+	toggleBtn.Text = isActive and "Auto: ON" or "Auto: OFF"
+	toggleBtn.BackgroundColor3 = isActive and Color3.fromRGB(11, 230, 30) or Color3.fromRGB(11, 230, 30)
+
+	if isActive then
+		collected = 0
+		startTime = tick()
+		visitedPositions = {}
+
+	
+		task.spawn(function()
+			while isActive do
+				local elapsed = tick() - startTime
+				timerLabel.Text = "Time: "..math.floor(elapsed).."s"
+				local rate = elapsed>0 and math.floor((collected/elapsed)*3600) or 0
+				rateLabel.Text = "Rate: "..rate.."/h"
+				task.wait(0.1)
+			end
+		end)
+
+	
+		task.spawn(function()
+			while isActive do
+				character = player.Character or player.CharacterAdded:Wait()
+				rootPart = character:FindFirstChild("HumanoidRootPart")
+				if rootPart and rootPart.Parent then
+					local closest, shortest = nil, math.huge
+					for _, obj in ipairs(workspace:GetDescendants()) do
+						if obj:IsA("BasePart") and obj.Name=="Coin_Server" and not visitedPositions[obj] then
+							local dist=(obj.Position-rootPart.Position).Magnitude
+							if dist<shortest and dist<250 then
+								closest=obj
+								shortest=dist
+							end
+						end
+					end
+					if closest and closest.Parent and closest:IsDescendantOf(workspace) then
+					
+						flyTo(closest.Position, flySpeed)
+					
+						if closest and closest.Parent and closest:IsDescendantOf(workspace) then
+							visitedPositions[closest]=true
+							collected+=1
+							counterLabel.Text="Candies: "..collected
+						end
+					end
+				end
+
+			
+				if autoResetEnabled then
+					local coinTextLabel
+					local mainGui = player:FindFirstChild("PlayerGui") and player.PlayerGui:FindFirstChild("MainGUI")
+					if mainGui then
+						local gameGui = mainGui:FindFirstChild("Game")
+						local coinBags = gameGui and gameGui:FindFirstChild("CoinBags")
+						local container = coinBags and coinBags:FindFirstChild("Container")
+						local candy = container and container:FindFirstChild("Candy")
+						local currencyFrame = candy and candy:FindFirstChild("CurrencyFrame")
+						local icon = currencyFrame and currencyFrame:FindFirstChild("Icon")
+						coinTextLabel = icon and icon:FindFirstChild("Coins")
+					end
+
+					if coinTextLabel then
+						local coins = tonumber(coinTextLabel.Text)
+						if coins and coins>=40 and character then
+							character:BreakJoints()
+						end
+					end
+				end
+
+				task.wait(0.1)
+			end
+		end)
+	end
+end)
+
+antiAfkBtn.MouseButton1Click:Connect(function()
+	antiAfkEnabled = not antiAfkEnabled
+	antiAfkBtn.Text = antiAfkEnabled and "AFK: ON" or "AFK: OFF"
+end)
+
+speedBtn.MouseButton1Click:Connect(function()
+	flySpeed+=1
+	if flySpeed>25 then flySpeed=10 end
+	speedBtn.Text="Speed: "..flySpeed
+end)
+
+autoResetBtn.MouseButton1Click:Connect(function()
+	autoResetEnabled = not autoResetEnabled
+	autoResetBtn.Text = autoResetEnabled and "AutoReset: ON" or "AutoReset: OFF"
+end)
+
+player.Idled:Connect(function()
+	if antiAfkEnabled then
+		task.spawn(function()
+			VirtualUser:Button2Down(Vector2.new(0,0),workspace.CurrentCamera.CFrame)
+			task.wait(1)
+			VirtualUser:Button2Up(Vector2.new(0,0),workspace.CurrentCamera.CFrame)
+		end)
+	end
+end)
